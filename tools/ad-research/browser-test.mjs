@@ -30,8 +30,31 @@ try {
       if(url.origin===origin) return route.continue();
       if(url.href==='https://bzrcdn.openai.com/sdk/oaiq.min.js') {
         loads++;
-        return route.fulfill({contentType:'text/javascript',body:
-          'window.__testEvents=[]; const queued=window.oaiq.q; window.oaiq=(...args)=>window.__testEvents.push(args); for(const args of queued) window.oaiq(...args);'});
+        // Model the documented SDK cookie lifecycle; no real events leave the test.
+        return route.fulfill({contentType:'text/javascript',body:`
+          window.__testEvents=[];
+          window.__testAttribution=[];
+          let consent=true;
+          const queued=window.oaiq.q;
+          const cookie=name=>document.cookie.split('; ').find(c=>c.startsWith(name+'='))?.slice(name.length+1);
+          function retainAttribution() {
+            if(!consent) return;
+            const ref=new URL(location.href).searchParams.get('oppref');
+            if(ref) document.cookie='__oppref='+ref+'; Path=/; SameSite=Lax';
+            if(!cookie('__obref')) document.cookie='__obref='+crypto.randomUUID()+'; Path=/; SameSite=Lax';
+          }
+          window.oaiq=(...args)=>{
+            window.__testEvents.push(args);
+            if(args[0]==='consent') {
+              consent=args[1];
+              if(!consent) for(const name of ['__oppref','__obref']) document.cookie=name+'=; Max-Age=0; Path=/';
+              else retainAttribution();
+            }
+            if(args[0]==='init') retainAttribution();
+            if(args[0]==='measure' && consent) window.__testAttribution.push({event:args[1],oppref:cookie('__oppref'),obref:cookie('__obref')});
+          };
+          for(const args of queued) window.oaiq(...args);
+        `});
       }
       if(url.origin==='https://form.taxi' && /^\/s\/[^/]+$/.test(url.pathname)) {
         if(route.request().method()==='OPTIONS') return route.fulfill({status:204,headers:{'access-control-allow-origin':origin,'access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'content-type, accept'}});
@@ -195,6 +218,48 @@ try {
     await funnel.waitFor({state:'visible'});
     assert.equal(await funnelTab.getAttribute('aria-selected'),'true');
     assert.equal(await page.locator('#market-scorecard').isVisible(),false);
+    // A synthetic click reference is used only with the intercepted SDK above.
+    await page.goto(origin+'/?oppref=synthetic-attribution-regression');
+    await click('measurement-settings');
+    await click('measurement-accept');
+    await page.waitForFunction(()=>window.__testAttribution?.some(a=>a.event==='contents_viewed'));
+    const attributionCookies=async()=>Object.fromEntries((await context.cookies(origin))
+      .filter(c=>['__oppref','__obref'].includes(c.name)).map(c=>[c.name,c.value]));
+    const originalCookies=await attributionCookies();
+    assert.equal(originalCookies.__oppref,'synthetic-attribution-regression');
+    assert.ok(originalCookies.__obref,'Consented landing creates a browser reference');
+    for(const target of [origin+'/market-research.html',origin+'/ai-advertising.html']) {
+      await page.goto(target);
+      await page.waitForFunction(()=>window.__testAttribution?.some(a=>a.event==='contents_viewed'));
+      assert.equal(new URL(page.url()).search,'','Subsequent pages have no click parameter');
+      assert.deepEqual(await attributionCookies(),originalCookies,'Attribution cookies survive consented navigation');
+      const events=await page.evaluate(()=>window.__testAttribution);
+      assert.equal(events.filter(a=>a.event==='contents_viewed').length,1);
+      assert.ok(events.every(a=>a.oppref===originalCookies.__oppref && a.obref===originalCookies.__obref),
+        'Each event retains the original click and browser references');
+      assert.equal(await page.evaluate(()=>window.__testEvents.some(a=>a[0]==='consent' && a[1]===false)),false,
+        'Remembered affirmative consent must never issue an SDK denial');
+    }
+    await page.reload();
+    await page.waitForFunction(()=>window.__testAttribution?.some(a=>a.event==='contents_viewed'));
+    assert.deepEqual(await attributionCookies(),originalCookies,'Attribution cookies survive reload');
+    await click('measurement-settings');
+    await click('measurement-decline');
+    assert.deepEqual(await attributionCookies(),{},'Withdrawal removes both attribution cookies');
+    const eventsBeforeWithdrawal=await count('lead_created');
+    await submit();
+    assert.equal(await count('lead_created'),eventsBeforeWithdrawal,'Withdrawal still suppresses conversions');
+    const loadsBeforeReload=loads;
+    await page.reload();
+    assert.equal(loads,loadsBeforeReload,'Withdrawal persists without SDK loading');
+    assert.deepEqual(await attributionCookies(),{});
+    await click('measurement-settings');
+    await click('measurement-accept');
+    await page.waitForFunction(()=>window.__testAttribution?.some(a=>a.event==='contents_viewed'));
+    const renewedCookies=await attributionCookies();
+    assert.equal(renewedCookies.__oppref,undefined,'Re-consent cannot resurrect a withdrawn click reference');
+    assert.ok(renewedCookies.__obref && renewedCookies.__obref!==originalCookies.__obref,
+      'Re-consent creates a fresh browser reference');
     await context.close();
     console.log('PASS mock SDK/form browser acceptance '+viewport.width+'px');
   }

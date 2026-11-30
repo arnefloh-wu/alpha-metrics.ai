@@ -56,7 +56,9 @@
         q.q = [];
         window.oaiq = q;
       }
-      window.oaiq('consent', false);
+      // enable() runs only after affirmative (possibly remembered) consent.
+      // Sending false here would delete attribution cookies on every page.
+      window.oaiq('consent', true);
       window.oaiq('init', {pixelId: 'LTxuYL1eY6uyuCboSENLQR', debug: false});
       initialized = true;
       var sdk = document.createElement('script');
