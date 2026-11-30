@@ -1,7 +1,9 @@
-/* Optional ChatGPT Ads measurement; no SDK request before affirmative consent. */
+/* Optional measurement consent: Google Analytics (js/analytics.js) and the
+   ChatGPT Ads pixel. No request to either before affirmative consent. */
 (function () {
   'use strict';
-  var KEY = 'am-ad-measurement-v1';
+  // v2: the choice now also covers Google Analytics, so earlier answers no longer apply.
+  var KEY = 'am-measurement-v2';
   var MAX_AGE = 180 * 24 * 60 * 60 * 1000;
   var panel = document.getElementById('measurement-panel');
   var settings = document.getElementById('measurement-settings');
@@ -48,8 +50,13 @@
       measure('lead_created', 'customer_action');
     }
   }
+  function analytics(on) {
+    try { if (window.alphaAnalytics) window.alphaAnalytics[on ? 'enable' : 'disable'](); }
+    catch (e) { /* analytics must not interfere with the site */ }
+  }
   function enable() {
     allowed = true;
+    analytics(true);
     if (!initialized) {
       if (!window.oaiq) {
         var q = function () { q.q.push(arguments); };
@@ -72,6 +79,7 @@
   }
   function disable() {
     allowed = false;
+    analytics(false);
     pendingLeads = 0;
     if (initialized && typeof window.oaiq === 'function') {
       try { window.oaiq('consent', false); } catch (e) { /* clear local cookies below */ }
