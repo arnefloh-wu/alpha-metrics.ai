@@ -18,6 +18,8 @@ The site is static: plain HTML, CSS and JavaScript, no build step, no dependenci
 | `js/charts.js` | The showcase charts (plain DOM, tooltips, table views) |
 | `js/data.js` | Figures for the charts. **Generated**, do not edit by hand |
 | `js/site.js` | Menu, theme toggle, scroll reveal, contact form |
+| `js/analytics.js` | Optional Google Analytics 4, loaded only after consent; set the Measurement ID in `GA_ID` |
+| `js/ad-measurement.js` | The consent panel (one choice for Google Analytics and the ChatGPT Ads pixel) and the OpenAI Measurement Pixel |
 | `js/theme-init.js` | Restores the saved theme before first paint |
 | `showcase/dashboard.html` | Demo dashboard, German interface. **Generated** |
 | `impressum.html`, `datenschutz.html` | Legal pages (release review required, see below) |

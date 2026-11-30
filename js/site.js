@@ -105,6 +105,7 @@
         if (!response || response.success !== true) throw new Error('submission not accepted');
         // Only accepted submissions count; measurement must never break the form.
         try { if (window.alphaAdsMeasurement) window.alphaAdsMeasurement.lead(); } catch (e) { /* optional measurement */ }
+        try { if (window.alphaAnalytics) window.alphaAnalytics.lead(); } catch (e) { /* optional analytics */ }
         form.reset(); ok.classList.add('on'); ok.focus();
       })
       .catch(function () { fail.hidden = false; })
