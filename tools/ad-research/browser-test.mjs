@@ -24,10 +24,11 @@ try {
   browser = await chromium.launch({headless:true, executablePath: process.env.CHROMIUM_EXECUTABLE || undefined});
   for (const viewport of [{width:1280,height:900},{width:390,height:844}]) {
     const context = await browser.newContext({viewport});
-    let loads=0, submissions=0, responseStatus=200, responseSuccess=true, responseIsJson=true, lastPayload='';
+    let loads=0, googleLoads=0, submissions=0, responseStatus=200, responseSuccess=true, responseIsJson=true, lastPayload='';
     await context.route('**/*', async route => {
       const url=new URL(route.request().url());
       if(url.origin===origin) return route.continue();
+      if(url.hostname==='www.googletagmanager.com') googleLoads++;
       if(url.href==='https://bzrcdn.openai.com/sdk/oaiq.min.js') {
         loads++;
         // Model the documented SDK cookie lifecycle; no real events leave the test.
@@ -219,6 +220,8 @@ try {
     assert.equal(await funnelTab.getAttribute('aria-selected'),'true');
     assert.equal(await page.locator('#market-scorecard').isVisible(),false);
     // A synthetic click reference is used only with the intercepted SDK above.
+    await page.evaluate(()=>localStorage.removeItem('am-measurement-v2'));
+    await context.clearCookies();
     await page.goto(origin+'/?oppref=synthetic-attribution-regression');
     await click('measurement-settings');
     await click('measurement-accept');
@@ -260,6 +263,83 @@ try {
     assert.equal(renewedCookies.__oppref,undefined,'Re-consent cannot resurrect a withdrawn click reference');
     assert.ok(renewedCookies.__obref && renewedCookies.__obref!==originalCookies.__obref,
       'Re-consent creates a fresh browser reference');
+
+    // Pending consent: retain the existing reference only in same-site URLs.
+    await page.evaluate(()=>localStorage.removeItem('am-measurement-v2'));
+    await context.clearCookies();
+    const pendingLoads=loads, pendingGoogleLoads=googleLoads;
+    const rawReference='synthetic-pending%2B%2F%3D';
+    await page.goto(origin+'/?qa=keep&oppref='+rawReference+'#services');
+    await page.locator('#measurement-panel').waitFor({state:'visible'});
+    const sourceURL=new URL(page.url());
+    assert.equal(sourceURL.searchParams.get('qa'),'keep');
+    assert.equal(sourceURL.hash,'#services');
+    assert.equal(await page.locator('a[href^="mailto:"]').first().getAttribute('href'),'mailto:info@alpha-metrics.ai');
+    assert.equal(await page.locator('a[href^="https://www.linkedin.com"]').first().getAttribute('href').then(h=>new URL(h).searchParams.has('oppref')),false);
+    const marketLink=page.locator('.pillar-grid a[href*="market-research.html"]');
+    assert.ok((await marketLink.getAttribute('href')).includes('oppref='+rawReference),'Preserve opaque parameter encoding');
+    const dynamicLinks=await page.evaluate(()=>{
+      return [
+        {href:'/ai-training.html?service=ai#contact'},
+        {href:'https://example.invalid/outside'},
+        {href:'/market-research.html?oppref=existing-reference'},
+        {href:'/assets/logo/alpha-metrics-logo.svg',download:true},
+        {href:'#contact'}
+      ].map(config=>{
+        const link=document.createElement('a');
+        link.setAttribute('href',config.href);
+        if(config.download) link.setAttribute('download','');
+        document.body.appendChild(link);
+        link.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true}));
+        const result=link.getAttribute('href');
+        link.remove();
+        return result;
+      });
+    });
+    assert.ok(dynamicLinks[0].includes('service=ai&oppref='+rawReference+'#contact'),'Dynamic same-site links keep query and fragment');
+    assert.equal(dynamicLinks[1],'https://example.invalid/outside','Never decorate external links');
+    assert.equal(dynamicLinks[2],'/market-research.html?oppref=existing-reference','Never overwrite a destination reference');
+    assert.equal(dynamicLinks[3],'/assets/logo/alpha-metrics-logo.svg','Never decorate downloads');
+    assert.equal(dynamicLinks[4],'#contact','Leave fragment links unchanged');
+    await marketLink.click();
+    assert.ok(page.url().includes('oppref='+rawReference));
+    // Reading the privacy notice before choosing must not break the journey.
+    await page.getByRole('link',{name:'Privacy',exact:true}).click();
+    assert.ok(page.url().includes('oppref='+rawReference));
+    await page.getByRole('link',{name:'alpha-metrics.ai, home',exact:true}).click();
+    assert.ok(page.url().includes('oppref='+rawReference));
+    await page.locator('#measurement-panel').waitFor({state:'visible'});
+    assert.equal(loads,pendingLoads,'No OpenAI SDK before consent across pages');
+    assert.equal(googleLoads,pendingGoogleLoads,'No Google SDK before consent across pages');
+    assert.deepEqual(await attributionCookies(),{},'No tracking cookies before consent');
+    assert.equal(await page.evaluate(()=>[localStorage,sessionStorage].some(storage=>Object.keys(storage).some(k=>(storage.getItem(k)||'').includes('synthetic-pending')))),false,
+      'No attribution identifier is written to local or session storage');
+    await click('measurement-accept');
+    await page.waitForFunction(()=>window.__testAttribution?.some(a=>a.event==='contents_viewed'));
+    const pendingCookies=await attributionCookies();
+    assert.equal(pendingCookies.__oppref,'synthetic-pending+/=','SDK receives the original decoded click reference after consent');
+    assert.equal(await page.locator('.pillar-grid a[href="market-research.html"]').count(),1,'Restore ordinary links after SDK capture');
+    await click('measurement-settings');
+    await click('measurement-decline');
+    assert.equal(new URL(page.url()).searchParams.has('oppref'),false,'Withdrawal removes the URL reference');
+    assert.deepEqual(await attributionCookies(),{});
+    await click('measurement-settings');
+    await click('measurement-accept');
+    assert.equal((await attributionCookies()).__oppref,undefined,'Re-consent cannot recover the withdrawn URL reference');
+
+    await page.evaluate(()=>localStorage.removeItem('am-measurement-v2'));
+    await context.clearCookies();
+    await page.goto(origin+'/?qa=keep&oppref=synthetic-refused#services');
+    const refusedLoads=loads, refusedGoogleLoads=googleLoads;
+    await click('measurement-decline');
+    assert.equal(new URL(page.url()).search,'?qa=keep','Refusal removes only oppref, preserving other query parameters');
+    assert.equal(new URL(page.url()).hash,'#services');
+    assert.equal(await page.locator('.pillar-grid a[href="market-research.html"]').count(),1,'Refusal restores undecorated links');
+    await page.locator('.pillar-grid a[href="market-research.html"]').click();
+    assert.equal(new URL(page.url()).searchParams.has('oppref'),false);
+    assert.equal(loads,refusedLoads,'Refusal never loads OpenAI measurement');
+    assert.equal(googleLoads,refusedGoogleLoads,'Refusal never loads Google measurement');
+    assert.deepEqual(await attributionCookies(),{});
     await context.close();
     console.log('PASS mock SDK/form browser acceptance '+viewport.width+'px');
   }

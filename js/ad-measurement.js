@@ -9,10 +9,68 @@
   var settings = document.getElementById('measurement-settings');
   var accept = document.getElementById('measurement-accept');
   var decline = document.getElementById('measurement-decline');
-  if (!panel || !settings || !accept || !decline) return;
-  settings.hidden = false;
   var allowed = false, initialized = false, ready = false, viewed = false;
   var pendingLeads = 0;
+  // Carry only the existing opaque URL parameter, never a new identifier or
+  // browser-storage entry. Keep its original encoding until the SDK captures it.
+  var pendingReference = location.search.slice(1).split('&').filter(function (part) {
+    return part.indexOf('oppref=') === 0 && part.length > 7;
+  })[0] || null;
+  var referenceLinks = [];
+
+  function decorateReferenceLink(link) {
+    if (!pendingReference || readChoice() === 'no' || (allowed && ready)) return;
+    var original = link.getAttribute('href');
+    if (!original || original.charAt(0) === '#' || link.hasAttribute('download')) return;
+    try {
+      var url = new URL(original, location.href);
+      if (url.origin !== location.origin || url.username || url.password ||
+          !/\/$|\.html$/i.test(url.pathname) || url.searchParams.has('oppref')) return;
+      url.search += (url.search ? '&' : '?') + pendingReference;
+      var decorated = url.href;
+      referenceLinks.push({link: link, original: original, decorated: decorated});
+      link.setAttribute('href', decorated);
+    } catch (e) { /* leave invalid or unsupported links unchanged */ }
+  }
+  function restoreReferenceLinks() {
+    referenceLinks.forEach(function (entry) {
+      if (entry.link.getAttribute('href') === entry.decorated) entry.link.setAttribute('href', entry.original);
+    });
+    referenceLinks = [];
+  }
+  function updateReference(choice) {
+    if (choice === 'no') {
+      pendingReference = null;
+      restoreReferenceLinks();
+      var query = location.search.slice(1).split('&').filter(function (part) {
+        return part && part.split('=')[0] !== 'oppref';
+      }).join('&');
+      if (query !== location.search.slice(1)) {
+        try { history.replaceState(history.state, '', location.pathname + (query ? '?' + query : '') + location.hash); }
+        catch (e) { /* consent refusal still blocks measurement */ }
+      }
+    } else if (choice === 'yes' && (ready || !panel)) {
+      pendingReference = null;
+      restoreReferenceLinks();
+    } else {
+      Array.prototype.forEach.call(document.querySelectorAll('a[href]'), decorateReferenceLink);
+    }
+  }
+  // Include privacy/legal pages in pending navigation, without loading any SDK
+  // on those pages. Delegation also covers dynamically inserted links.
+  function referenceNavigation(e) {
+    var link = e.target.closest && e.target.closest('a[href]');
+    if (link) decorateReferenceLink(link);
+  }
+  ['click', 'auxclick', 'contextmenu'].forEach(function (type) {
+    document.addEventListener(type, referenceNavigation, true);
+  });
+  window.addEventListener('storage', function (e) {
+    if (e.key === KEY || e.key === null) updateReference(readChoice());
+  });
+  updateReference(readChoice());
+  if (!panel || !settings || !accept || !decline) return;
+  settings.hidden = false;
 
   function readChoice() {
     try {
@@ -45,6 +103,9 @@
       // The ChatGPT Ads campaign counts conversions on contents_viewed.
       measure('contents_viewed', 'contents');
     }
+    // SDK initialization and the first events have captured the landing URL;
+    // subsequent navigation can now use its consented first-party cookie.
+    updateReference('yes');
     while (pendingLeads > 0) {
       pendingLeads -= 1;
       measure('lead_created', 'customer_action');
@@ -97,6 +158,7 @@
   }
   function apply(choice) {
     if (choice === 'yes') enable(); else disable();
+    updateReference(choice);
     if (choice === null) showPanel(false); else hidePanel();
   }
   function choose(choice) {
