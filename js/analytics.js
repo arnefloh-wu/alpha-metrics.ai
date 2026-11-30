@@ -5,7 +5,7 @@
   'use strict';
   // GA4 Measurement ID (Admin > Data streams > alpha-metrics.ai). Until a real
   // ID is set, nothing is loaded or sent.
-  var GA_ID = 'G-XXXXXXXXXX';
+  var GA_ID = 'G-6NKCMKW89Y';
   var configured = /^G-[A-Z0-9]{6,}$/.test(GA_ID) && GA_ID !== 'G-XXXXXXXXXX';
   var SERVICES = {
     'market-research': 'Market research',
