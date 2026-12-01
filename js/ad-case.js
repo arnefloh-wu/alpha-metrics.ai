@@ -53,7 +53,7 @@
       var d = new Date(cur.date + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
       var asof = document.getElementById('ad-asof');
       if (asof) asof.textContent = 'Totals since launch, OpenAI Ads Manager. Last check: ' + d + ', ' + cur.time +
-        ' (Vienna). A small base: read these as early delivery figures, not benchmarks.';
+        ' (Vienna). One campaign for a B2B service: a rough guide, not a benchmark.';
     })
     .catch(function () { /* keep the figures in the HTML */ });
 })();
