@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,follow">
+<title>NEOH Consumer Quick Check – Beispielauswertung (simulierte Daten) · alpha-metrics.ai</title>
+<link rel="icon" href="/favicon.ico">
+<style>
+  :root {
+    --font-anthropic-sans: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    --color-fg: #0e1a2b; --color-fg-muted: #5c6679; --color-panel: #ffffff; --color-bg: #fbfaf8;
+    --color-border-line: #e3e1db;
+    --cds-gap-xs: 4px; --cds-gap-sm: 8px; --cds-gap-md: 16px; --cds-gap-xl: 36px;
+    --cds-pad-xs: 4px; --cds-pad-sm: 8px; --cds-pad-md: 12px; --cds-pad-lg: 20px; --cds-radius: 10px;
+    --cds-font-size-caption: 12.5px; --cds-font-size-body: 14.5px; --cds-font-size-heading: 19px; --cds-font-size-title: 28px;
+    --cds-font-weight-medium: 600; --cds-chart-muted: #c9c7c0; --cds-chart-axis: #8f8d86;
+    --cds-surface-popover: #ffffff; --cds-border: #e3e1db; --cds-shadow-popover: 0 4px 16px rgba(14,26,43,.12);
+    --cds-text-secondary: #475467;
+  }
+  html { background: #fbfaf8; }
+  body { margin: 0 auto; padding: 32px 24px 48px; max-width: 1280px; background: #fbfaf8; }
+  .dash-select { font: inherit; font-size: 14px; padding: 6px 10px; border: 1px solid #e3e1db; border-radius: 8px; background: #fff; color: #0e1a2b; }
+  .dash-skeleton { color: #c9c7c0; }
+  .nq-foot { margin-top: 40px; padding-top: 16px; border-top: 1px solid #e3e1db; font-size: 12.5px; color: #5c6679; }
+  .nq-foot a { color: #1c5cab; }
+</style>
+<script>
+  // Ersatz für die Dashboard-Laufzeit von claude.ai: rechnet die Seite aus befragte.json im Browser.
+  (() => {
+    const calcs = {}, draws = [], hooks = [];
+    let rows = null, status = 'loading';
+    let params = Object.fromEntries(new URLSearchParams(location.search));
+    const acc = (a, f) => (f ? a.map(f) : a);
+    window.d3 = {
+      mean: (a, f) => { a = acc(a, f).filter((x) => x != null); return a.length ? a.reduce((x, y) => x + y, 0) / a.length : undefined; },
+      deviation: (a, f) => { a = acc(a, f).filter((x) => x != null); const m = a.reduce((x, y) => x + y, 0) / a.length; return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / (a.length - 1)); },
+    };
+    const cache = {};
+    const run = () => {
+      Object.keys(cache).forEach((k) => delete cache[k]);
+      draws.forEach(([n, f]) => document.querySelectorAll(`[data-draw="${n}"]`).forEach((el) => { try { f(el); } catch (e) { console.error(n, e); } }));
+      hooks.forEach((f) => f());
+    };
+    const setUrl = () => {
+      const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v));
+      history.replaceState(null, '', q.toString() ? '?' + q : location.pathname);
+    };
+    window.dash = {
+      calc: (id, o) => { calcs[id] = o; },
+      draw: (n, f) => { draws.push([n, f]); },
+      onData: (f) => hooks.push(f),
+      params: () => params,
+      setParams: (o) => { params = Object.assign({}, params, o); setUrl(); run(); },
+      resetParams: () => { params = {}; setUrl(); run(); },
+      data: (id) => {
+        if (status !== 'ok') return { status, data: [] };
+        if (!(id in cache)) { try { cache[id] = { status: 'ok', data: calcs[id].fn(rows) }; } catch (e) { console.error(id, e); cache[id] = { status: 'error', data: [] }; } }
+        return cache[id];
+      },
+    };
+    window.addEventListener('DOMContentLoaded', () => {
+      run();
+      fetch('befragte.json').then((r) => r.json()).then((j) => { rows = j.rows; status = 'ok'; run(); })
+        .catch((e) => { console.error(e); status = 'error'; run(); });
+    });
+  })();
+</script>
+</head>
+<body>
+<style>
+  .nq { font-family: var(--font-anthropic-sans); color: var(--color-fg); display: flex; flex-direction: column; gap: var(--cds-gap-xl); }
+  .nq-brand { font-family: Georgia, serif; font-weight: 600; color: #2a78d6; font-size: var(--cds-font-size-body); margin: 0; }
+  .nq-eyebrow { text-transform: uppercase; letter-spacing: 0.15em; font-size: var(--cds-font-size-caption); color: #2a78d6; font-weight: 600; margin: 0; }
+  .nq-title { font-family: Georgia, serif; font-weight: 600; font-size: var(--cds-font-size-title); margin: var(--cds-gap-xs) 0 0; line-height: 1.15; }
+  .nq-takeaway { font-size: var(--cds-font-size-heading); line-height: 1.4; margin: var(--cds-gap-sm) 0 0; max-width: 62em; }
+  .nq-note { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); margin: var(--cds-gap-xs) 0 0; }
+  .nq-banner { border-left: 4px solid #2a78d6; padding: var(--cds-pad-sm) var(--cds-pad-md); background: var(--color-panel); border-radius: var(--cds-radius); font-size: var(--cds-font-size-body); margin: 0; }
+  .nq-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--cds-gap-md); }
+  .nq-field { display: flex; flex-direction: column; gap: var(--cds-gap-xs); min-width: 0; }
+  .nq-field label { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+  .nq-reset { font: inherit; font-size: var(--cds-font-size-body); background: none; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-xs) var(--cds-pad-md); color: var(--color-fg); cursor: pointer; }
+  .nq-reset:focus-visible { outline: 2px solid #2a78d6; outline-offset: 2px; }
+  .nq-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: var(--cds-gap-md); }
+  .nq-card { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); min-width: 0; }
+  .nq-kpi-label { font-size: var(--cds-font-size-body); color: var(--color-fg-muted); margin: 0; }
+  .nq-big { font-family: Georgia, serif; font-weight: 600; font-size: 2.6rem; line-height: 1.1; color: #2a78d6; margin: var(--cds-gap-sm) 0 var(--cds-gap-xs); font-variant-numeric: tabular-nums; min-height: 1.1em; }
+  .nq-section-title { font-family: Georgia, serif; font-weight: 600; font-size: var(--cds-font-size-title); margin: 0; }
+  .nq-section-lead { font-size: var(--cds-font-size-body); color: var(--color-fg-muted); margin: var(--cds-gap-xs) 0 0; max-width: 62em; }
+  .nq-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: var(--cds-gap-md); }
+  .nq-h2 { font-family: Georgia, serif; font-weight: 600; font-size: var(--cds-font-size-heading); margin: 0; }
+  .nq-sub { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); margin: var(--cds-gap-xs) 0 var(--cds-gap-md); }
+  .nq-chart { position: relative; min-height: 200px; }
+  .nq-rows { display: flex; flex-direction: column; gap: 6px; }
+  .nq-row { display: grid; grid-template-columns: minmax(100px, 36%) 1fr 5.6em; align-items: center; gap: var(--cds-gap-sm); font-size: var(--cds-font-size-body); border-radius: 4px; }
+  .nq-row:hover, .nq-row:focus-visible { background: var(--color-bg); outline: none; }
+  .nq-lab { text-align: right; line-height: 1.2; }
+  .nq-track { position: relative; height: 18px; }
+  .nq-fill { position: absolute; top: 2px; height: 14px; border-radius: 2px; background: var(--cds-chart-muted); }
+  .nq-fill.nq-hi { background: #2a78d6; }
+  .nq-fill.nq-a { top: 0; height: 8px; }
+  .nq-fill.nq-b { top: 10px; height: 8px; }
+  .nq-zero { position: absolute; top: -2px; bottom: -2px; width: 1px; background: var(--cds-chart-axis); }
+  .nq-ci { position: absolute; top: 8px; height: 2px; background: var(--color-fg); }
+  .nq-val { font-variant-numeric: tabular-nums; color: var(--color-fg-muted); white-space: nowrap; }
+  .nq-idx { font-size: var(--cds-font-size-caption); }
+  .nq-legend { display: flex; flex-wrap: wrap; gap: var(--cds-gap-md); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); margin: 0 0 var(--cds-gap-sm); }
+  .nq-sw { display: inline-block; width: 14px; height: 10px; margin-right: 6px; vertical-align: middle; border-radius: 2px; }
+  .nq-tip { position: absolute; z-index: 5; pointer-events: none; background: var(--cds-surface-popover); border: 1px solid var(--cds-border); box-shadow: var(--cds-shadow-popover); border-radius: var(--cds-radius); padding: var(--cds-pad-sm); font-size: var(--cds-font-size-caption); color: var(--cds-text-secondary); max-width: 260px; }
+  .nq-empty { color: var(--color-fg-muted); font-size: var(--cds-font-size-body); margin: 0; }
+  .nq-demo-head { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); font-weight: 600; margin: var(--cds-gap-md) 0 var(--cds-gap-xs); }
+  .nq-tablewrap { overflow-x: auto; }
+  .nq-table { width: 100%; border-collapse: collapse; font-size: var(--cds-font-size-body); font-variant-numeric: tabular-nums; }
+  .nq-table th { text-align: left; font-weight: var(--cds-font-weight-medium); color: var(--color-fg-muted); border-bottom: 2px solid var(--color-fg); padding: var(--cds-pad-xs) var(--cds-pad-sm); vertical-align: bottom; }
+  .nq-table td { border-bottom: 1px solid var(--color-border-line); padding: var(--cds-pad-xs) var(--cds-pad-sm); }
+  .nq-table .num { text-align: right; white-space: nowrap; }
+  .nq-table tr.nq-sel td { font-weight: 600; }
+  .nq-table th.nq-sel { color: #2a78d6; }
+  .nq-heat td.num { text-align: center; }
+  .nq-heat td.h-hi { background: #1c5cab; color: #fff; }
+  .nq-heat td.h-mid { background: #86b6ef; color: #0e1a2b; }
+  .nq-heat td.h-lo { color: var(--color-fg-muted); }
+  .nq-heat td.nq-selcol { outline: 2px solid #2a78d6; outline-offset: -2px; }
+  .nq-pgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: var(--cds-gap-md); }
+  .nq-persona { display: flex; flex-direction: column; gap: var(--cds-gap-md); border-top: 4px solid #104281; }
+  .nq-persona.nq-sel { outline: 2px solid #2a78d6; outline-offset: -1px; }
+  .nq-ph { display: flex; gap: var(--cds-gap-md); align-items: center; }
+  .nq-av { flex: none; width: 56px; height: 56px; border-radius: 50%; background: #104281; color: #fff; font-family: Georgia, serif; font-weight: 600; font-size: 1.35rem; display: flex; align-items: center; justify-content: center; }
+  .nq-pname { font-family: Georgia, serif; font-weight: 600; font-size: var(--cds-font-size-heading); margin: 0; line-height: 1.2; }
+  .nq-pmeta { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); margin: 2px 0 0; }
+  .nq-pclaim { font-size: var(--cds-font-size-body); color: var(--color-fg-muted); margin: 0; }
+  .nq-quote { font-family: Georgia, serif; font-style: italic; font-size: var(--cds-font-size-body); line-height: 1.5; border-left: 3px solid #2a78d6; padding: 2px 0 2px var(--cds-pad-md); margin: 0; }
+  .nq-plabel { font-size: var(--cds-font-size-caption); text-transform: uppercase; letter-spacing: 0.1em; color: #2a78d6; font-weight: 600; margin: 0 0 6px; }
+  .nq-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px var(--cds-gap-md); font-size: var(--cds-font-size-body); margin: 0; }
+  .nq-facts dt { color: var(--color-fg-muted); }
+  .nq-facts dd { margin: 0; }
+  .nq-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .nq-chip { font-size: var(--cds-font-size-caption); border: 1px solid var(--color-border-line); border-radius: 999px; padding: 2px 10px; background: var(--color-bg); }
+  .nq-chip.nq-hi { background: #2a78d6; border-color: #2a78d6; color: #fff; }
+  .nq-pkpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--cds-gap-sm); border-top: 1px solid var(--color-border-line); padding-top: var(--cds-pad-sm); margin-top: auto; }
+  .nq-pk b { display: block; font-family: Georgia, serif; font-weight: 600; font-size: 1.3rem; color: #2a78d6; font-variant-numeric: tabular-nums; }
+  .nq-pk > span { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); line-height: 1.2; display: block; }
+  .nq details { font-size: var(--cds-font-size-body); color: var(--color-fg-muted); }
+  .nq summary { cursor: pointer; color: var(--color-fg); }
+</style>
+
+<div class="nq" lang="de" data-read>
+  <header id="kopf">
+    <p class="nq-brand">alpha-metrics.ai</p>
+    <p class="nq-eyebrow">Beispielauswertung · simulierte Daten</p>
+    <h1 class="nq-title">NEOH Consumer Quick Check</h1>
+    <p class="nq-takeaway" id="kernaussage">In dieser Auswahl ist der wichtigste Kaufgrund <b data-draw="top-grund" class="dash-skeleton">—</b>. Überdurchschnittlich genutzt wird <b data-draw="top-medium" class="dash-skeleton">—</b>.</p>
+  </header>
+
+  <p class="nq-banner" id="hinweis"><b>Simulierte Daten.</b> Alle Zahlen stammen aus 1.000 erfundenen Antworten auf den Fragebogen (Entwurf 5). Sie zeigen, wie die Auswertung aussehen wird, und sind kein Befund über NEOH.</p>
+
+  <section id="filter">
+    <div class="nq-filters">
+      <div class="nq-field">
+        <label for="nq-alter">Altersgruppe</label>
+        <select class="dash-select" id="nq-alter" data-param="alter">
+          <option value="">Alle Altersgruppen</option>
+          <option value="18–29">18–29 Jahre</option>
+          <option value="30–39">30–39 Jahre</option>
+          <option value="40–49">40–49 Jahre</option>
+          <option value="50–59">50–59 Jahre</option>
+          <option value="60+">60 Jahre und älter</option>
+        </select>
+      </div>
+      <div class="nq-field">
+        <label for="nq-geschlecht">Geschlecht</label>
+        <select class="dash-select" id="nq-geschlecht" data-param="geschlecht">
+          <option value="">Alle</option>
+          <option value="weiblich">Frauen</option>
+          <option value="männlich">Männer</option>
+        </select>
+      </div>
+      <div class="nq-field">
+        <label for="nq-segment">Kundengruppe</label>
+        <select class="dash-select" id="nq-segment" data-param="kundengruppe">
+          <option value="">Alle Kundengruppen</option>
+          <option value="Genuss ohne Reue">Genuss ohne Reue</option>
+          <option value="Gesundheit">Gesundheit</option>
+          <option value="Figur &amp; Kalorien">Figur &amp; Kalorien</option>
+          <option value="Fitness &amp; Protein">Fitness &amp; Protein</option>
+          <option value="Diabetes / medizinisch">Diabetes / medizinisch</option>
+          <option value="Geschmack">Geschmack</option>
+        </select>
+      </div>
+      <button type="button" class="nq-reset" id="nq-reset">Filter zurücksetzen</button>
+    </div>
+    <p class="nq-note">Kundengruppen nach dem wichtigsten Kaufgrund (F11). Ergebnisse unter 30 Befragten werden nicht gezeigt.</p>
+  </section>
+
+  <section class="nq-kpis" id="kennzahlen">
+    <div class="nq-card" id="kpi-n" data-embeddable><p class="nq-kpi-label">Befragte in der Auswahl</p><p class="nq-big dash-skeleton" data-draw="kpi-n">—</p><p class="nq-note">vollständige Antworten</p></div>
+    <div class="nq-card" id="kpi-intensiv" data-embeddable><p class="nq-kpi-label">Kaufen NEOH 2× im Monat oder öfter</p><p class="nq-big dash-skeleton" data-draw="kpi-intensiv">—</p><p class="nq-note">Anteil der Auswahl (F6)</p></div>
+    <div class="nq-card" id="kpi-nps" data-embeddable><p class="nq-kpi-label">Net Promoter Score</p><p class="nq-big dash-skeleton" data-draw="kpi-nps">—</p><p class="nq-note">% 9–10 minus % 0–6, nur Käufer (F25)</p></div>
+    <div class="nq-card" id="kpi-zero" data-embeddable><p class="nq-kpi-label">Haben „Zero+“ schon gehört</p><p class="nq-big dash-skeleton" data-draw="kpi-zero">—</p><p class="nq-note">Anteil der Auswahl (F24)</p></div>
+  </section>
+
+  <section id="personas" class="nq">
+    <div>
+      <h2 class="nq-section-title">Sechs Personas</h2>
+      <p class="nq-section-lead">Je Kundengruppe ein Steckbrief: wer sie sind, wie sie leben, was beim Kauf zählt, wie sie NEOH finden und wo man sie erreicht, dazu ein typisches Zitat aus F40. Die Filter für Alter und Geschlecht wirken; die gewählte Kundengruppe ist umrandet. Die Namen sind Arbeitstitel.</p>
+    </div>
+    <div class="nq-pgrid" data-draw="personas" data-source="personas" data-embeddable></div>
+    <p class="nq-note">Prozent der jeweiligen Gruppe. „Erreichbar über“: Medien mit dem höchsten Index gegenüber der Auswahl (F32). Kaufreise F33–F35, Alltag F36–F39, Zitat: häufigste Antwort der Gruppe auf F40. Gruppen unter 30 Befragten werden nicht beschrieben.</p>
+  </section>
+
+  <section id="wer" class="nq">
+    <div>
+      <h2 class="nq-section-title">Wer die Kunden sind</h2>
+      <p class="nq-section-lead">Die sechs Kundengruppen nach Alter, Geschlecht, Land und Mediennutzung. In Profil und Medienmatrix wirken die Filter für Alter und Geschlecht; die gewählte Kundengruppe ist hervorgehoben.</p>
+    </div>
+
+    <div class="nq-card" id="profil" data-embeddable>
+      <h3 class="nq-h2">Profil der Kundengruppen</h3>
+      <p class="nq-sub">In Prozent der jeweiligen Kundengruppe; „Anteil“ in Prozent der Auswahl. „Überdurchschnittlich genutzt“: Medien mit Index 115 oder mehr gegenüber der Auswahl.</p>
+      <div class="nq-tablewrap">
+        <table class="nq-table" data-source="profil" data-row-key="kundengruppe">
+          <thead><tr>
+            <th data-field="kundengruppe">Kundengruppe</th>
+            <th data-field="anteil" class="num">Anteil</th>
+            <th data-field="frauen" class="num">Frauen</th>
+            <th data-field="unter40" class="num">unter 40</th>
+            <th data-field="ab60" class="num">60 +</th>
+            <th data-field="oesterreich" class="num">Österreich</th>
+            <th data-field="intensiv" class="num">kauft 2× im Monat +</th>
+            <th data-field="nps" class="num">NPS</th>
+            <th data-field="medien_top">überdurchschnittlich genutzt</th>
+          </tr></thead>
+          <tbody data-draw="profiltab"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="nq-card" id="medien-matrix" data-embeddable>
+      <h3 class="nq-h2">Über welche Medien die Kundengruppen erreichbar sind</h3>
+      <p class="nq-sub">Nutzen das Medium mindestens mehrmals pro Woche (F32), in % der Kundengruppe.</p>
+      <p class="nq-legend"><span><span class="nq-sw" style="background:#1c5cab"></span>Index 130 und mehr</span><span><span class="nq-sw" style="background:#86b6ef"></span>Index 115 bis 129</span><span>grau: Index unter 85</span><span>Index = Anteil der Gruppe ÷ Anteil der Auswahl × 100</span></p>
+      <div class="nq-tablewrap">
+        <table class="nq-table nq-heat" data-source="medien_je_gruppe">
+          <thead><tr>
+            <th>Medium</th>
+            <th class="num" data-seg="Genuss ohne Reue">Genuss</th>
+            <th class="num" data-seg="Gesundheit">Gesundheit</th>
+            <th class="num" data-seg="Figur &amp; Kalorien">Figur</th>
+            <th class="num" data-seg="Fitness &amp; Protein">Fitness</th>
+            <th class="num" data-seg="Diabetes / medizinisch">Diabetes</th>
+            <th class="num" data-seg="Geschmack">Geschmack</th>
+            <th class="num">Auswahl gesamt</th>
+          </tr></thead>
+          <tbody data-draw="heat"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="nq-grid">
+      <div class="nq-card" id="medien" data-embeddable>
+        <h3 class="nq-h2">Mediennutzung in der Auswahl</h3>
+        <p class="nq-sub">Mindestens mehrmals pro Woche (F32). In Klammern: Index gegenüber allen Befragten; blau ab 115.</p>
+        <div class="nq-chart" data-draw="medien" data-source="auswahl"></div>
+      </div>
+      <div class="nq-card" id="demografie" data-embeddable>
+        <h3 class="nq-h2">Demografie der Auswahl</h3>
+        <p class="nq-sub">Anteil der Auswahl.</p>
+        <p class="nq-demo-head">Altersgruppe (S1)</p>
+        <div class="nq-chart" style="min-height:120px" data-draw="demo-alter" data-source="auswahl"></div>
+        <p class="nq-demo-head">Geschlecht (F30)</p>
+        <div class="nq-chart" style="min-height:50px" data-draw="demo-geschlecht" data-source="auswahl"></div>
+        <p class="nq-demo-head">Kundengruppe (F11)</p>
+        <div class="nq-chart" style="min-height:160px" data-draw="demo-segment" data-source="auswahl"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="einstellungen" class="nq">
+    <div>
+      <h2 class="nq-section-title">Was die Auswahl kauft und denkt</h2>
+      <p class="nq-section-lead">Hier wirken alle drei Filter.</p>
+    </div>
+    <div class="nq-grid">
+      <div class="nq-card" id="kaufgruende" data-embeddable>
+        <h3 class="nq-h2">Was beim Kauf zählt</h3>
+        <p class="nq-sub">MaxDiff (F17): % „am wichtigsten“ minus % „am wenigsten wichtig“. Linie = 95-%-Intervall.</p>
+        <div class="nq-chart" data-draw="maxdiff" data-source="auswahl"></div>
+      </div>
+      <div class="nq-card" id="anlaesse" data-embeddable>
+        <h3 class="nq-h2">Lust auf Süßes und NEOH, je Situation</h3>
+        <p class="nq-sub">Anteil der Käufer (F3, F14), sortiert nach der Lücke.</p>
+        <p class="nq-legend"><span><span class="nq-sw" style="background: var(--cds-chart-muted)"></span>Lust auf Süßes</span><span><span class="nq-sw" style="background: #2a78d6"></span>isst dann NEOH</span></p>
+        <div class="nq-chart" data-draw="anlaesse" data-source="auswahl"></div>
+      </div>
+      <div class="nq-card" id="nutzerbild" data-embeddable>
+        <h3 class="nq-h2">Für wen NEOH gemacht wirkt</h3>
+        <p class="nq-sub">Höchstens zwei Nennungen (F20), Anteil der Auswahl.</p>
+        <div class="nq-chart" data-draw="nutzerbild" data-source="auswahl"></div>
+      </div>
+      <div class="nq-card" id="verpackung" data-embeddable>
+        <h3 class="nq-h2">So wirkt die Verpackung heute</h3>
+        <p class="nq-sub">„Trifft zu“, Stufe 4 und 5 von 5 (F26), Anteil der Auswahl.</p>
+        <div class="nq-chart" data-draw="verpackung" data-source="auswahl"></div>
+      </div>
+      <div class="nq-card" id="barrieren" data-embeddable>
+        <h3 class="nq-h2">Was vom häufigeren Kauf abhält</h3>
+        <p class="nq-sub">Höchstens drei Nennungen (F28), Anteil der Auswahl.</p>
+        <div class="nq-chart" data-draw="barrieren" data-source="auswahl"></div>
+      </div>
+    </div>
+  </section>
+
+  <details id="methode">
+    <summary>Wie die Zahlen entstehen</summary>
+    <p>Die 1.000 Antworten wurden mit simulieren.py erzeugt; ihre Muster folgen sechs angenommenen Kundengruppen. dashboard_daten.py bereitet sie je befragter Person auf, die Seite zählt sie für die gewählten Filter zusammen. Anteile tragen 95-%-Wilson-Intervalle, Mittelwerte und MaxDiff-Werte 95-%-Normalintervalle, der NPS ein Normalintervall. Auswahlen unter 30 Befragten werden nicht ausgewiesen. Fragen zu Kauf und Verwendung (F14, F25) beantworten nur Käufer. Personen mit „divers“ oder „keine Angabe“ (15) zählen nur ohne Geschlechtsfilter.</p>
+    <p>Die simulierten Antworten zur Mediennutzung (F32, „mindestens mehrmals pro Woche“) hängen vor allem vom Alter ab, dazu von Geschlecht und Kundengruppe.</p>
+    <p>Die Personas fassen je Kundengruppe die Antworten auf F33 bis F41 zusammen, ergänzt um Kaufgründe (F17), Situationen (F3), Medien (F32), Weiterempfehlung (F25) und Passung (F21). Ein Steckbrief beschreibt die Mehrheit oder den häufigsten Wert einer Gruppe, nicht jede einzelne Person. Für echte Personas kommen Interviews mit den Befragten dazu, die in F41 zugestimmt haben.</p>
+  </details>
+</div>
+
+<script>
+  window.nq = (() => {
+    const enc = encodeURIComponent;
+    const num = (v, d) => Number(v).toLocaleString('de-AT', { minimumFractionDigits: d, maximumFractionDigits: d });
+    const rows = (k) => {
+      const d = dash.data('auswahl');
+      return (d.status === 'ok' && Array.isArray(d.data) ? d.data : []).filter((r) => r.kennzahl === k).sort((a, b) => a.ordnung - b.ordnung);
+    };
+    const nAuswahl = () => (rows('n')[0] || {}).wert;
+    const mark = (src, where, text) => {
+      const s = document.createElement('span');
+      s.dataset.source = src; s.dataset.field = 'wert'; s.dataset.where = where;
+      s.textContent = text;
+      return s;
+    };
+    const markA = (r, text) => mark('auswahl', `kennzahl=${enc(r.kennzahl)}&kategorie=${enc(r.kategorie)}`, text);
+    const status = (el, src) => {
+      const st = dash.data(src || 'auswahl').status;
+      if (st !== 'loading') el.classList.remove('dash-skeleton');
+      if (st === 'ok') return true;
+      el.replaceChildren();
+      if (st === 'error') { const p = document.createElement('p'); p.className = 'nq-empty'; p.textContent = 'Die Daten konnten nicht geladen werden.'; el.append(p); }
+      else el.textContent = '—';
+      return false;
+    };
+    const empty = (el, text) => { const p = document.createElement('p'); p.className = 'nq-empty'; p.textContent = text; el.replaceChildren(p); };
+    const zuWenig = (el) => {
+      const n = nAuswahl();
+      if (n != null && n < 30) { empty(el, `Zu wenige Befragte in dieser Auswahl (n = ${num(n, 0)}). Bitte einen Filter lockern.`); return true; }
+      return false;
+    };
+    const tip = (el) => {
+      const t = document.createElement('div'); t.className = 'nq-tip'; t.hidden = true; el.append(t);
+      return (r, lines) => {
+        const show = () => {
+          t.replaceChildren(...lines.map((l, i) => { const p = document.createElement(i ? 'div' : 'b'); p.textContent = l; return p; }));
+          t.hidden = false;
+          const box = el.getBoundingClientRect(), rb = r.getBoundingClientRect();
+          t.style.top = (rb.bottom - box.top + 4) + 'px';
+          t.style.left = Math.max(0, Math.min(rb.left - box.left + rb.width * 0.4, box.width - 260)) + 'px';
+        };
+        const hide = () => { t.hidden = true; };
+        r.addEventListener('mouseenter', show); r.addEventListener('focus', show);
+        r.addEventListener('mouseleave', hide); r.addEventListener('blur', hide);
+      };
+    };
+    // Balken von null. opt: {max, hi:[kategorien], hiIndex, sort, none}
+    const bars = (el, rs, opt) => {
+      el.replaceChildren();
+      if (!rs.length) return empty(el, opt.none || 'Für diese Auswahl nicht ausgewiesen.');
+      if (opt.sort) rs = rs.slice().sort((a, b) => b.wert - a.wert);
+      const max = opt.max || Math.max(...rs.map((r) => r.wert), 1) * 1.1;
+      const wrap = document.createElement('div'); wrap.className = 'nq-rows'; el.append(wrap);
+      const attach = tip(el);
+      rs.forEach((r) => {
+        const row = document.createElement('div'); row.className = 'nq-row'; row.tabIndex = 0;
+        const lab = document.createElement('span'); lab.className = 'nq-lab'; lab.textContent = r.kategorie;
+        const tr = document.createElement('div'); tr.className = 'nq-track';
+        const hi = (opt.hi || []).includes(r.kategorie) || (opt.hiIndex && r.index != null && r.index >= 115);
+        const f = document.createElement('div'); f.className = 'nq-fill' + (hi ? ' nq-hi' : '');
+        f.style.left = '0'; f.style.width = Math.max(0.5, 100 * r.wert / max) + '%'; tr.append(f);
+        const val = document.createElement('span'); val.className = 'nq-val'; val.append(markA(r, num(r.wert, 0)), ' %');
+        if (opt.hiIndex && r.index != null) { const ix = document.createElement('span'); ix.className = 'nq-idx'; ix.textContent = ` (${num(r.index, 0)})`; val.append(ix); }
+        row.append(lab, tr, val); wrap.append(row);
+        const lines = [r.kategorie, `${num(r.wert, 1)} % (95-%-Intervall ${num(r.ci_low, 1)} bis ${num(r.ci_high, 1)})`];
+        if (r.index != null) lines.push(`Index ${num(r.index, 0)} gegenüber allen Befragten`);
+        lines.push(`Basis n = ${num(r.n, 0)}`);
+        attach(row, lines);
+      });
+    };
+    return { enc, num, rows, nAuswahl, mark, markA, status, empty, zuWenig, tip, bars };
+  })();
+
+  window.nqListen = {
+    MEDIEN: ['Instagram', 'TikTok', 'YouTube', 'Facebook', 'Fernsehen', 'Streamingdienste', 'Radio', 'Podcasts',
+      'Tageszeitung', 'Zeitschriften', 'Prospekte / Flugblätter', 'Newsletter von Marken oder Händlern'],
+    SEGMENTE: ['Genuss ohne Reue', 'Gesundheit', 'Figur & Kalorien', 'Fitness & Protein', 'Diabetes / medizinisch', 'Geschmack'],
+  };
+
+  // Filter: die Auswahlfelder setzen die Parameter, „Filter zurücksetzen“ stellt alle zurück.
+  document.querySelectorAll('select[data-param]').forEach((s) => {
+    s.addEventListener('change', () => dash.setParams({ [s.dataset.param]: s.value }));
+  });
+  document.querySelectorAll('#nq-reset').forEach((b) => b.addEventListener('click', () => dash.resetParams()));
+  dash.onData(() => {
+    const p = dash.params();
+    document.querySelectorAll('select[data-param]').forEach((s) => { if (document.activeElement !== s) s.value = p[s.dataset.param] ?? ''; });
+  });
+
+  dash.calc('auswahl', {
+    inputs: ['befragte'],
+    title: 'Kennzahlen der gewählten Auswahl',
+    description: 'Alle Werte der Seite für die gewählte Altersgruppe, das Geschlecht und die Kundengruppe, aus den Einzelantworten gezählt.',
+    fn: (befragte) => {
+      const p = dash.params();
+      const MEDIEN = ['Instagram', 'TikTok', 'YouTube', 'Facebook', 'Fernsehen', 'Streamingdienste', 'Radio', 'Podcasts',
+        'Tageszeitung', 'Zeitschriften', 'Prospekte / Flugblätter', 'Newsletter von Marken oder Händlern'];
+      const KAUFGRUENDE = ['ohne Zuckerzusatz', 'wenig Kalorien', 'viel Protein', 'schmeckt wie herkömmliche Schokolade',
+        'natürliche Zutaten', 'vegan', 'günstiger Preis', 'überall erhältlich', 'aus Österreich', 'ansprechende Verpackung',
+        'kleine Portion für zwischendurch', 'nachhaltige Verpackung', 'bekannte, vertrauenswürdige Marke'];
+      const SITU = ['zum Kaffee', 'bei der Arbeit / im Studium', 'nach dem Sport', 'abends auf der Couch', 'unterwegs',
+        'als Dessert', 'bei Heißhunger', 'zum Teilen', 'als Belohnung', 'bei Stress'];
+      const BILD = ['sportliche, fitnessorientierte Menschen', 'Menschen, die auf ihre Figur achten', 'Menschen mit Diabetes',
+        'Genießer, die bewusst naschen', 'Familien und Kinder', 'junge Menschen', 'ältere Menschen', 'alle'];
+      const VERP = ['fällt im Regal auf', 'zeigt sofort: wenig Zucker', 'wirkt hochwertig', 'macht Lust auf den Inhalt', 'passt zu mir'];
+      const BARR = ['der Preis', 'im Geschäft nicht gefunden', 'im Geschäft nicht daran gedacht', 'Auswahl zu klein',
+        'Geschmack überzeugt nicht ganz', 'Packungsgröße passt nicht', 'esse wenig Süßes', 'lieber andere Marken', 'Anderes',
+        'nichts, kaufe so oft ich möchte'];
+      const pad = (i) => String(i).padStart(2, '0');
+      const r1 = (x) => (x == null || !isFinite(x) ? null : Math.round(x * 10) / 10);
+      const wilson = (k, n) => {
+        const z = 1.96, q = k / n, den = 1 + z * z / n, c = (q + z * z / (2 * n)) / den;
+        const h = z * Math.sqrt(q * (1 - q) / n + z * z / (4 * n * n)) / den;
+        return [100 * q, 100 * (c - h), 100 * (c + h)];
+      };
+      const f = befragte.filter((r) => (!p.alter || r.alter === p.alter) && (!p.geschlecht || r.geschlecht === p.geschlecht)
+        && (!p.kundengruppe || r.kundengruppe === p.kundengruppe));
+      const n = f.length, out = [];
+      const add = (kennzahl, kategorie, w, basis, i, index) => out.push({ kennzahl, kategorie, wert: r1(w[0]),
+        ci_low: r1(w[1]), ci_high: r1(w[2]), n: basis, ordnung: i, index: index == null ? null : r1(index) });
+      add('n', 'Befragte', [n], n, 0);
+      if (n < 30) return out;
+      const anteil = (rs, test) => wilson(rs.filter(test).length, rs.length);
+      const mittel = (vals) => {
+        const m = d3.mean(vals), se = d3.deviation(vals) / Math.sqrt(vals.length);
+        return [m, m - 1.96 * se, m + 1.96 * se];
+      };
+      add('intensivkaeufer', '2× im Monat oder öfter', anteil(f, (r) => r.intensiv === 1), n, 0);
+      add('zeroplus', '„Zero+“ schon gehört', anteil(f, (r) => r.zeroplus === 1), n, 0);
+      add('passung', 'Passt zu mir (Ø 1–5)', mittel(f.map((r) => r.passung)), n, 0);
+      const k = f.filter((r) => r.kaeufer === 1 && r.empfehlung != null), nk = k.length;
+      if (nk >= 30) {
+        const pro = k.filter((r) => r.empfehlung >= 9).length / nk, det = k.filter((r) => r.empfehlung <= 6).length / nk;
+        const se = Math.sqrt((pro + det - (pro - det) ** 2) / nk);
+        add('nps', 'Net Promoter Score', [100 * (pro - det), 100 * (pro - det - 1.96 * se), 100 * (pro - det + 1.96 * se)], nk, 0);
+      }
+      KAUFGRUENDE.forEach((lab, i) => add('kaufgruende', lab, mittel(f.map((r) => r['md' + pad(i + 1)])), n, i));
+      const kf = f.filter((r) => r.kaeufer === 1);
+      if (kf.length >= 30) SITU.forEach((lab, i) => {
+        const a = anteil(kf, (r) => r['lust' + pad(i + 1)] === 1), b = anteil(kf, (r) => r['neoh' + pad(i + 1)] === 1);
+        add('lust', lab, a, kf.length, i);
+        add('neoh', lab, b, kf.length, i);
+        add('luecke', lab, [a[0] - b[0]], kf.length, i);
+      });
+      BILD.forEach((lab, i) => add('nutzerbild', lab, anteil(f, (r) => r['bild' + (i + 1)] === 1), n, i));
+      VERP.forEach((lab, i) => add('verpackung', lab, anteil(f, (r) => r['verp' + (i + 1)] >= 4), n, i));
+      BARR.forEach((lab, i) => add('barriere', lab, anteil(f, (r) => r['barr' + pad(i + 1)] === 1), n, i));
+      MEDIEN.forEach((lab, i) => {
+        const c = 'med' + pad(i + 1), w = anteil(f, (r) => r[c] === 1);
+        const alle = 100 * befragte.filter((r) => r[c] === 1).length / befragte.length;
+        add('medien', lab, w, n, i, alle > 0 ? 100 * w[0] / alle : null);
+      });
+      ['18–29', '30–39', '40–49', '50–59', '60+'].forEach((lab, i) => add('alter', lab, anteil(f, (r) => r.alter === lab), n, i));
+      ['weiblich', 'männlich'].forEach((lab, i) => add('geschlecht', lab, anteil(f, (r) => r.geschlecht === lab), n, i));
+      ['Genuss ohne Reue', 'Gesundheit', 'Figur & Kalorien', 'Fitness & Protein', 'Diabetes / medizinisch', 'Geschmack', 'anderer Grund']
+        .forEach((lab, i) => add('kundengruppe', lab, anteil(f, (r) => r.kundengruppe === lab), n, i));
+      return out;
+    },
+  });
+
+  dash.calc('medien_je_gruppe', {
+    inputs: ['befragte'],
+    title: 'Mediennutzung je Kundengruppe',
+    description: 'Anteil je Kundengruppe, der ein Medium mindestens mehrmals pro Woche nutzt, mit Index gegenüber der ganzen Auswahl; Alters- und Geschlechtsfilter wirken.',
+    fn: (befragte) => {
+      const p = dash.params();
+      const MEDIEN = ['Instagram', 'TikTok', 'YouTube', 'Facebook', 'Fernsehen', 'Streamingdienste', 'Radio', 'Podcasts',
+        'Tageszeitung', 'Zeitschriften', 'Prospekte / Flugblätter', 'Newsletter von Marken oder Händlern'];
+      const SEGMENTE = ['Genuss ohne Reue', 'Gesundheit', 'Figur & Kalorien', 'Fitness & Protein', 'Diabetes / medizinisch', 'Geschmack'];
+      const r1 = (x) => Math.round(x * 10) / 10;
+      const f = befragte.filter((r) => (!p.alter || r.alter === p.alter) && (!p.geschlecht || r.geschlecht === p.geschlecht));
+      const out = [];
+      MEDIEN.forEach((medium, i) => {
+        const c = 'med' + String(i + 1).padStart(2, '0');
+        const gesamt = f.length >= 30 ? 100 * f.filter((r) => r[c] === 1).length / f.length : null;
+        out.push({ medium, kundengruppe: 'Auswahl gesamt', wert: gesamt == null ? null : r1(gesamt), n: f.length, index: 100, ordnung: i });
+        SEGMENTE.forEach((kundengruppe) => {
+          const g = f.filter((r) => r.kundengruppe === kundengruppe);
+          const w = g.length >= 30 ? 100 * g.filter((r) => r[c] === 1).length / g.length : null;
+          out.push({ medium, kundengruppe, wert: w == null ? null : r1(w), n: g.length,
+            index: w == null || !gesamt ? null : Math.round(100 * w / gesamt), ordnung: i });
+        });
+      });
+      return out;
+    },
+  });
+
+  dash.calc('personas', {
+    inputs: ['befragte'],
+    title: 'Personas je Kundengruppe',
+    description: 'Steckbrief je Kundengruppe aus den Persona-Fragen F33–F41 und F3, F12, F17, F21, F25, F32: Alltag, Kaufgründe, Situationen, Kaufreise, Medien und häufigstes Zitat; Alters- und Geschlechtsfilter wirken.',
+    fn: (befragte) => {
+      const p = dash.params();
+      const SEGMENTE = ['Genuss ohne Reue', 'Gesundheit', 'Figur & Kalorien', 'Fitness & Protein', 'Diabetes / medizinisch', 'Geschmack'];
+      const MEDIEN = ['Instagram', 'TikTok', 'YouTube', 'Facebook', 'Fernsehen', 'Streamingdienste', 'Radio', 'Podcasts',
+        'Tageszeitung', 'Zeitschriften', 'Prospekte / Flugblätter', 'Newsletter'];
+      const KAUFGRUENDE = ['ohne Zuckerzusatz', 'wenig Kalorien', 'viel Protein', 'schmeckt wie herkömmliche Schokolade',
+        'natürliche Zutaten', 'vegan', 'günstiger Preis', 'überall erhältlich', 'aus Österreich', 'ansprechende Verpackung',
+        'kleine Portion für zwischendurch', 'nachhaltige Verpackung', 'bekannte, vertrauenswürdige Marke'];
+      const SITU = ['zum Kaffee', 'bei der Arbeit / im Studium', 'nach dem Sport', 'abends auf der Couch', 'unterwegs',
+        'als Dessert', 'bei Heißhunger', 'zum Teilen', 'als Belohnung', 'bei Stress'];
+      const AUF = ['im Geschäft', 'Empfehlung', 'Instagram / TikTok', 'Influencer', 'Werbung online', 'Werbung klassisch',
+        'Fitnessstudio', 'Online-Shop / Amazon', 'Arzt / Ernährungsberatung'];
+      const ERN = ['vegan', 'vegetarisch', 'low carb', 'eiweißreich', 'zuckerarm', 'gluten-/laktosefrei'];
+      const pad = (i) => String(i).padStart(2, '0');
+      const r1 = (x) => (x == null || !isFinite(x) ? null : Math.round(x * 10) / 10);
+      const pct = (rs, test) => (rs.length ? r1(100 * rs.filter(test).length / rs.length) : null);
+      const modus = (rs, key) => {
+        const c = new Map(); rs.forEach((r) => { if (r[key] != null && r[key] !== '') c.set(r[key], (c.get(r[key]) || 0) + 1); });
+        const best = [...c.entries()].sort((a, b) => b[1] - a[1])[0];
+        return best ? { wert: best[0], pct: r1(100 * best[1] / rs.length) } : { wert: null, pct: null };
+      };
+      const f = befragte.filter((r) => (!p.alter || r.alter === p.alter) && (!p.geschlecht || r.geschlecht === p.geschlecht));
+      const basisMed = MEDIEN.map((m, i) => pct(f, (r) => r['med' + pad(i + 1)] === 1));
+      return SEGMENTE.map((kundengruppe, ordnung) => {
+        const g = f.filter((r) => r.kundengruppe === kundengruppe), n = g.length;
+        const row = { kundengruppe, ordnung, n, anteil: pct(f, (r) => r.kundengruppe === kundengruppe) };
+        if (n < 30) return row;
+        const alter = modus(g, 'alter'), beruf = modus(g, 'beruf'), zitat = modus(g, 'zitat');
+        const md = KAUFGRUENDE.map((k, i) => ({ k, w: d3.mean(g, (r) => r['md' + pad(i + 1)]) })).sort((a, b) => b.w - a.w);
+        const situ = SITU.map((k, i) => ({ k, w: pct(g, (r) => r['lust' + pad(i + 1)] === 1) })).sort((a, b) => b.w - a.w);
+        const auf = AUF.map((k, i) => ({ k, w: pct(g, (r) => r['auf' + pad(i + 1)] === 1) })).sort((a, b) => b.w - a.w);
+        const ern = ERN.map((k, i) => ({ k, w: pct(g, (r) => r['ern' + (i + 1)] === 1) })).sort((a, b) => b.w - a.w);
+        const med = MEDIEN.map((k, i) => ({ k, w: pct(g, (r) => r['med' + pad(i + 1)] === 1), b: basisMed[i] }))
+          .filter((x) => x.b).map((x) => Object.assign(x, { ix: Math.round(100 * x.w / x.b) }))
+          .filter((x) => x.w >= 15).sort((a, b) => b.ix - a.ix).slice(0, 3);
+        const k = g.filter((r) => r.kaeufer === 1 && r.empfehlung != null);
+        const kg = g.filter((r) => r.geplant != null);
+        return Object.assign(row, {
+          alter_top: alter.wert, alter_top_pct: alter.pct,
+          frauen: pct(g, (r) => r.geschlecht === 'weiblich'),
+          kinder: pct(g, (r) => r.hh3 === 1), allein: pct(g, (r) => r.hh1 === 1),
+          beruf_top: beruf.wert, beruf_pct: beruf.pct,
+          stadt: pct(g, (r) => r.wohnort === 'Großstadt' || r.wohnort === 'mittlere Stadt'),
+          ern_top: ern[0].k, ern_pct: ern[0].w, ern_keine: pct(g, (r) => r.ern7 === 1),
+          gruende: md.slice(0, 3).map((x) => x.k).join('|'),
+          situationen: situ.slice(0, 3).map((x) => x.k).join('|'),
+          finden1: auf[0].k, finden1_pct: auf[0].w, finden2: auf[1].k, finden2_pct: auf[1].w,
+          geplant: kg.length >= 30 ? pct(kg, (r) => r.geplant === 1) : null,
+          spontan: kg.length >= 30 ? pct(kg, (r) => r.geplant === 2) : null,
+          selbst_einkauf: pct(g, (r) => r.einkauf === 1),
+          medien: med.map((x) => `${x.k}~${x.w}~${x.ix}`).join('|'),
+          angebot: pct(g, (r) => r.angebot === 1), accounts: pct(g, (r) => r.accounts === 1),
+          intensiv: pct(g, (r) => r.intensiv === 1),
+          nps: k.length >= 30 ? r1(100 * (k.filter((r) => r.empfehlung >= 9).length - k.filter((r) => r.empfehlung <= 6).length) / k.length) : null,
+          passung: r1(d3.mean(g, (r) => r.passung)),
+          interview: pct(g, (r) => r.interview === 1),
+          zitat: zitat.wert, zitat_pct: zitat.pct,
+        });
+      });
+    },
+  });
+
+  dash.calc('profil', {
+    inputs: ['befragte'],
+    title: 'Profil der Kundengruppen',
+    description: 'Je Kundengruppe: Anteil an der Auswahl, Demografie, Intensivkäufer, NPS und überdurchschnittlich genutzte Medien; Alters- und Geschlechtsfilter wirken.',
+    fn: (befragte) => {
+      const p = dash.params();
+      const MEDIEN = ['Instagram', 'TikTok', 'YouTube', 'Facebook', 'Fernsehen', 'Streamingdienste', 'Radio', 'Podcasts',
+        'Tageszeitung', 'Zeitschriften', 'Prospekte / Flugblätter', 'Newsletter von Marken oder Händlern'];
+      const SEGMENTE = ['Genuss ohne Reue', 'Gesundheit', 'Figur & Kalorien', 'Fitness & Protein', 'Diabetes / medizinisch', 'Geschmack'];
+      const r1 = (x) => Math.round(x * 10) / 10;
+      const col = (i) => 'med' + String(i + 1).padStart(2, '0');
+      const f = befragte.filter((r) => (!p.alter || r.alter === p.alter) && (!p.geschlecht || r.geschlecht === p.geschlecht));
+      const pct = (rs, test) => (rs.length ? r1(100 * rs.filter(test).length / rs.length) : null);
+      const basis = MEDIEN.map((m, i) => pct(f, (r) => r[col(i)] === 1));
+      return SEGMENTE.map((kundengruppe) => {
+        const g = f.filter((r) => r.kundengruppe === kundengruppe), n = g.length;
+        const row = { kundengruppe, n, anteil: pct(f, (r) => r.kundengruppe === kundengruppe) };
+        if (n < 30) return Object.assign(row, { frauen: null, unter40: null, ab60: null, oesterreich: null, intensiv: null, nps: null, medien_top: null });
+        const k = g.filter((r) => r.kaeufer === 1 && r.empfehlung != null);
+        const nps = k.length >= 30 ? r1(100 * (k.filter((r) => r.empfehlung >= 9).length - k.filter((r) => r.empfehlung <= 6).length) / k.length) : null;
+        const top = MEDIEN.map((m, i) => ({ m, w: pct(g, (r) => r[col(i)] === 1), b: basis[i] }))
+          .filter((x) => x.b && x.w / x.b >= 1.15).sort((a, b) => b.w / b.b - a.w / a.b).slice(0, 3).map((x) => x.m);
+        return Object.assign(row, {
+          frauen: pct(g, (r) => r.geschlecht === 'weiblich'),
+          unter40: pct(g, (r) => r.alter === '18–29' || r.alter === '30–39'),
+          ab60: pct(g, (r) => r.alter === '60+'),
+          oesterreich: pct(g, (r) => r.land === 'Österreich'),
+          intensiv: pct(g, (r) => r.intensiv === 1),
+          nps,
+          medien_top: top.length ? top.join(', ') : 'keine',
+        });
+      });
+    },
+  });
+</script>
+
+<script>
+  const { enc, num, rows, mark, markA, status, empty, zuWenig, tip, bars } = window.nq;
+
+  const kpi = (name, k, fmt) => dash.draw(name, (el) => {
+    if (!status(el)) return;
+    const r = rows(k)[0];
+    if (!r) { el.textContent = '—'; return; }
+    el.replaceChildren(...fmt(r));
+  });
+  kpi('kpi-n', 'n', (r) => [markA(r, num(r.wert, 0))]);
+  kpi('kpi-intensiv', 'intensivkaeufer', (r) => [markA(r, num(r.wert, 0)), ' %']);
+  kpi('kpi-nps', 'nps', (r) => [r.wert > 0 ? '+' : '', markA(r, num(r.wert, 0))]);
+  kpi('kpi-zero', 'zeroplus', (r) => [markA(r, num(r.wert, 0)), ' %']);
+
+  dash.draw('top-grund', (el) => {
+    if (!status(el)) return;
+    const r = rows('kaufgruende').slice().sort((a, b) => b.wert - a.wert)[0];
+    el.replaceChildren(r ? `„${r.kategorie}“` : 'nicht ausgewiesen, weil zu wenige Befragte');
+  });
+  dash.draw('top-medium', (el) => {
+    if (!status(el)) return;
+    const r = rows('medien').filter((x) => x.wert >= 25 && x.index != null).sort((a, b) => b.index - a.index)[0];
+    if (!r) { el.replaceChildren('kein Medium, weil zu wenige Befragte'); return; }
+    if (r.index < 115) { el.replaceChildren('kein Medium deutlich; die Auswahl nutzt Medien wie alle Befragten'); return; }
+    el.replaceChildren(r.kategorie, ' (', markA(r, num(r.wert, 0)), ` %, Index ${num(r.index, 0)})`);
+  });
+
+  dash.draw('maxdiff', (el) => {
+    if (!status(el) || zuWenig(el)) return;
+    const rs = rows('kaufgruende').slice().sort((a, b) => b.wert - a.wert);
+    el.replaceChildren();
+    if (!rs.length) return empty(el, 'Für diese Auswahl nicht ausgewiesen.');
+    const lo = Math.min(-60, ...rs.map((r) => r.ci_low)) - 5, hi = Math.max(60, ...rs.map((r) => r.ci_high)) + 5;
+    const pos = (v) => (100 * (v - lo) / (hi - lo)) + '%';
+    const top2 = rs.slice(0, 2).map((r) => r.kategorie);
+    const wrap = document.createElement('div'); wrap.className = 'nq-rows'; el.append(wrap);
+    const attach = tip(el);
+    rs.forEach((r) => {
+      const row = document.createElement('div'); row.className = 'nq-row'; row.tabIndex = 0;
+      const lab = document.createElement('span'); lab.className = 'nq-lab'; lab.textContent = r.kategorie;
+      const tr = document.createElement('div'); tr.className = 'nq-track';
+      const z = document.createElement('div'); z.className = 'nq-zero'; z.style.left = pos(0);
+      const f = document.createElement('div'); f.className = 'nq-fill' + (top2.includes(r.kategorie) ? ' nq-hi' : '');
+      f.style.left = pos(Math.min(0, r.wert)); f.style.width = (100 * Math.abs(r.wert) / (hi - lo)) + '%';
+      const ci = document.createElement('div'); ci.className = 'nq-ci'; ci.style.left = pos(r.ci_low); ci.style.width = (100 * (r.ci_high - r.ci_low) / (hi - lo)) + '%';
+      tr.append(z, f, ci);
+      const val = document.createElement('span'); val.className = 'nq-val'; val.append(r.wert > 0 ? '+' : '', markA(r, num(r.wert, 0)));
+      row.append(lab, tr, val); wrap.append(row);
+      attach(row, [r.kategorie, `MaxDiff-Wert ${num(r.wert, 1)} (95-%-Intervall ${num(r.ci_low, 1)} bis ${num(r.ci_high, 1)})`, `n = ${num(r.n, 0)}`]);
+    });
+  });
+
+  dash.draw('anlaesse', (el) => {
+    if (!status(el) || zuWenig(el)) return;
+    const lust = rows('lust'), neoh = rows('neoh'), gap = rows('luecke').slice().sort((a, b) => b.wert - a.wert);
+    el.replaceChildren();
+    if (!gap.length) return empty(el, 'Zu wenige Käufer in dieser Auswahl (unter 30).');
+    const wrap = document.createElement('div'); wrap.className = 'nq-rows'; el.append(wrap);
+    const attach = tip(el);
+    const max = Math.max(75, ...lust.map((r) => r.wert));
+    gap.forEach((g) => {
+      const a = lust.find((r) => r.kategorie === g.kategorie), b = neoh.find((r) => r.kategorie === g.kategorie);
+      if (!a || !b) return;
+      const row = document.createElement('div'); row.className = 'nq-row'; row.tabIndex = 0;
+      const lab = document.createElement('span'); lab.className = 'nq-lab'; lab.textContent = g.kategorie;
+      const tr = document.createElement('div'); tr.className = 'nq-track';
+      const fa = document.createElement('div'); fa.className = 'nq-fill nq-a'; fa.style.left = '0'; fa.style.width = (100 * a.wert / max) + '%';
+      const fb = document.createElement('div'); fb.className = 'nq-fill nq-b nq-hi'; fb.style.left = '0'; fb.style.width = Math.max(0.5, 100 * b.wert / max) + '%';
+      tr.append(fa, fb);
+      const val = document.createElement('span'); val.className = 'nq-val'; val.append(markA(a, num(a.wert, 0)), ' → ', markA(b, num(b.wert, 0)), ' %');
+      row.append(lab, tr, val); wrap.append(row);
+      attach(row, [g.kategorie, `Lust auf Süßes: ${num(a.wert, 1)} %`, `isst dann NEOH: ${num(b.wert, 1)} %`, `Lücke: ${num(g.wert, 1)} Prozentpunkte, n = ${num(g.n, 0)} Käufer`]);
+    });
+  });
+
+  dash.draw('medien', (el) => { if (status(el) && !zuWenig(el)) bars(el, rows('medien'), { sort: true, max: 100, hiIndex: true }); });
+  dash.draw('nutzerbild', (el) => { if (status(el) && !zuWenig(el)) bars(el, rows('nutzerbild'), { sort: true, hi: ['Genießer, die bewusst naschen'] }); });
+  dash.draw('verpackung', (el) => { if (status(el) && !zuWenig(el)) bars(el, rows('verpackung'), { sort: true, max: 100, hi: ['macht Lust auf den Inhalt'] }); });
+  dash.draw('barrieren', (el) => { if (status(el) && !zuWenig(el)) bars(el, rows('barriere').filter((r) => r.kategorie !== 'Anderes'), { sort: true, hi: ['im Geschäft nicht gefunden', 'im Geschäft nicht daran gedacht'] }); });
+  dash.draw('demo-alter', (el) => { if (status(el) && !zuWenig(el)) bars(el, rows('alter'), { max: 100 }); });
+  dash.draw('demo-geschlecht', (el) => { if (status(el) && !zuWenig(el)) bars(el, rows('geschlecht'), { max: 100 }); });
+  dash.draw('demo-segment', (el) => { if (status(el) && !zuWenig(el)) bars(el, rows('kundengruppe'), { max: 100 }); });
+
+  const PERSONA = {
+    'Genuss ohne Reue': { name: 'Die Genuss-Bewussten', ini: 'GB', claim: 'Naschen ja, schlechtes Gewissen nein.' },
+    'Gesundheit': { name: 'Die Gesundheitsorientierten', ini: 'GO', claim: 'Weniger Zucker als Teil eines gesunden Alltags.' },
+    'Figur & Kalorien': { name: 'Die Figurbewussten', ini: 'FB', claim: 'Süßes, das ins Kalorienbudget passt.' },
+    'Fitness & Protein': { name: 'Die Sportlichen', ini: 'SP', claim: 'Süßes nach dem Training, aber mit Protein.' },
+    'Diabetes / medizinisch': { name: 'Die Zuckerverzichter', ini: 'ZV', claim: 'Kein Zucker, weil es sein muss.' },
+    'Geschmack': { name: 'Die Naschkatzen', ini: 'NK', claim: 'Es muss schmecken, alles andere ist zweitrangig.' },
+  };
+
+  dash.draw('personas', (el) => {
+    if (!status(el, 'personas')) return;
+    const d = dash.data('personas');
+    const sel = dash.params().kundengruppe || '';
+    const mk = (seg, field, text) => { const s = mark('personas', `kundengruppe=${enc(seg)}`, text); s.dataset.field = field; return s; };
+    const pc = (seg, field, v) => [mk(seg, field, num(v, 0)), ' %'];
+    const h = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
+    el.replaceChildren();
+    d.data.slice().sort((a, b) => a.ordnung - b.ordnung).forEach((r) => {
+      const P = PERSONA[r.kundengruppe] || { name: r.kundengruppe, ini: '?', claim: '' };
+      const seg = r.kundengruppe;
+      const card = h('article', 'nq-card nq-persona' + (seg === sel ? ' nq-sel' : ''));
+      card.setAttribute('aria-label', `Persona ${P.name}, Kundengruppe ${seg}`);
+      const av = h('div', 'nq-av', P.ini); av.setAttribute('aria-hidden', 'true');
+      const meta = h('p', 'nq-pmeta', seg, ' · ', ...(r.anteil == null ? ['–'] : pc(seg, 'anteil', r.anteil)), ' der Auswahl · n = ', mk(seg, 'n', num(r.n, 0)));
+      card.append(h('div', 'nq-ph', av, h('div', '', h('h3', 'nq-pname', P.name), meta)), h('p', 'nq-pclaim', P.claim));
+      if (r.alter_top == null) {
+        card.append(h('p', 'nq-empty', `Zu wenige Befragte in dieser Auswahl (n = ${num(r.n, 0)}). Bitte einen Filter lockern.`));
+        el.append(card); return;
+      }
+      if (r.zitat) card.append(h('blockquote', 'nq-quote', `„${r.zitat}“`));
+      const dl = h('dl', 'nq-facts');
+      const fact = (dt, ...dd) => dl.append(h('dt', '', dt), h('dd', '', ...dd));
+      fact('Alter', 'meist ', r.alter_top, ' Jahre (', ...pc(seg, 'alter_top_pct', r.alter_top_pct), ')');
+      fact('Geschlecht', ...pc(seg, 'frauen', r.frauen), ' Frauen');
+      fact('Haushalt', ...pc(seg, 'kinder', r.kinder), ' mit Kindern unter 14, ', ...pc(seg, 'allein', r.allein), ' allein');
+      fact('Beruf', 'meist ', r.beruf_top, ' (', ...pc(seg, 'beruf_pct', r.beruf_pct), ')');
+      fact('Wohnort', ...pc(seg, 'stadt', r.stadt), ' in einer Groß- oder mittleren Stadt');
+      fact('Ernährung', ...(r.ern_pct >= 15 ? [r.ern_top, ' (', ...pc(seg, 'ern_pct', r.ern_pct), ')'] : ['meist keine besondere (', ...pc(seg, 'ern_keine', r.ern_keine), ')']));
+      card.append(dl);
+      const chips = (label, items, hiFirst) => {
+        const wrap = h('div', 'nq-chips');
+        items.forEach((it, i) => { const c = h('span', 'nq-chip' + (hiFirst && i === 0 ? ' nq-hi' : ''), it.text); if (it.title) c.title = it.title; wrap.append(c); });
+        card.append(h('div', '', h('p', 'nq-plabel', label), wrap));
+      };
+      chips('Was beim Kauf zählt', r.gruende.split('|').map((t) => ({ text: t })), true);
+      chips('Lust auf Süßes', r.situationen.split('|').map((t) => ({ text: t })));
+      chips('Erreichbar über', r.medien ? r.medien.split('|').map((x) => { const [m, w, ix] = x.split('~'); return { text: m, title: `${num(+w, 0)} % nutzen es mehrmals pro Woche, Index ${ix}` }; }) : [{ text: 'kein Medium auffällig' }]);
+      const reise = h('p', 'nq-pclaim', 'Aufmerksam geworden ', r.finden1, ' (', ...pc(seg, 'finden1_pct', r.finden1_pct), ') oder über ', r.finden2, ' (', ...pc(seg, 'finden2_pct', r.finden2_pct), ').');
+      if (r.geplant != null) reise.append(' ', ...pc(seg, 'geplant', r.geplant), ' der Käufer kaufen NEOH geplant, ', ...pc(seg, 'spontan', r.spontan), ' spontan.');
+      card.append(h('div', '', h('p', 'nq-plabel', 'Wie sie NEOH finden'), reise));
+      const k = (field, v, txt, fmt) => h('div', 'nq-pk', h('b', '', ...(v == null ? ['–'] : fmt(mk(seg, field, num(v, field === 'passung' ? 1 : 0))))), h('span', '', txt));
+      card.append(h('div', 'nq-pkpis',
+        k('intensiv', r.intensiv, 'kauft 2× im Monat +', (m) => [m, ' %']),
+        k('nps', r.nps, 'NPS', (m) => [r.nps > 0 ? '+' : '', m]),
+        k('passung', r.passung, 'passt zu mir, Ø 1–5', (m) => [m]),
+        k('interview', r.interview, 'bereit zum Interview', (m) => [m, ' %'])));
+      el.append(card);
+    });
+  });
+
+  dash.draw('profiltab', (tb) => {
+    const d = dash.data('profil');
+    tb.replaceChildren();
+    if (d.status !== 'ok' || !Array.isArray(d.data)) {
+      if (d.status === 'error') { const tr = document.createElement('tr'); const td = document.createElement('td'); td.colSpan = 9; td.textContent = 'Die Daten konnten nicht geladen werden.'; tr.append(td); tb.append(tr); }
+      return;
+    }
+    const sel = dash.params().kundengruppe || '';
+    const pc = (v) => (v == null ? '–' : num(v, 0) + ' %');
+    d.data.forEach((r) => {
+      const tr = document.createElement('tr'); tr.dataset.key = encodeURIComponent(r.kundengruppe);
+      if (r.kundengruppe === sel) tr.className = 'nq-sel';
+      const cell = (text, cls) => { const td = document.createElement('td'); if (cls) td.className = cls; td.textContent = text; tr.append(td); };
+      cell(r.kundengruppe);
+      cell(pc(r.anteil), 'num');
+      if (r.frauen == null) {
+        const td = document.createElement('td'); td.colSpan = 7; td.className = 'nq-empty'; td.textContent = `zu wenige Befragte (n = ${num(r.n, 0)})`; tr.append(td);
+      } else {
+        cell(pc(r.frauen), 'num'); cell(pc(r.unter40), 'num'); cell(pc(r.ab60), 'num'); cell(pc(r.oesterreich), 'num');
+        cell(pc(r.intensiv), 'num'); cell(r.nps == null ? '–' : (r.nps > 0 ? '+' : '') + num(r.nps, 0), 'num'); cell(r.medien_top);
+      }
+      tb.append(tr);
+    });
+  });
+
+  dash.draw('heat', (tb) => {
+    const d = dash.data('medien_je_gruppe');
+    tb.replaceChildren();
+    const sel = dash.params().kundengruppe || '';
+    document.querySelectorAll('.nq-heat th[data-seg]').forEach((th) => th.classList.toggle('nq-sel', th.dataset.seg === sel));
+    if (d.status !== 'ok' || !Array.isArray(d.data)) {
+      if (d.status === 'error') { const tr = document.createElement('tr'); const td = document.createElement('td'); td.colSpan = 8; td.textContent = 'Die Daten konnten nicht geladen werden.'; tr.append(td); tb.append(tr); }
+      return;
+    }
+    const { MEDIEN, SEGMENTE } = window.nqListen;
+    MEDIEN.forEach((medium) => {
+      const tr = document.createElement('tr');
+      const first = document.createElement('td'); first.textContent = medium; tr.append(first);
+      [...SEGMENTE, 'Auswahl gesamt'].forEach((seg) => {
+        const r = d.data.find((x) => x.medium === medium && x.kundengruppe === seg);
+        const td = document.createElement('td'); td.className = 'num';
+        if (!r || r.wert == null) { td.textContent = '–'; if (r) td.setAttribute('aria-label', `zu wenige Befragte (n = ${r.n})`); }
+        else {
+          if (seg !== 'Auswahl gesamt' && r.index != null) {
+            if (r.index >= 130) td.classList.add('h-hi'); else if (r.index >= 115) td.classList.add('h-mid'); else if (r.index < 85) td.classList.add('h-lo');
+          }
+          if (seg === sel) td.classList.add('nq-selcol');
+          td.append(mark('medien_je_gruppe', `medium=${enc(medium)}&kundengruppe=${enc(seg)}`, num(r.wert, 0)), ' %');
+          if (seg !== 'Auswahl gesamt') td.setAttribute('aria-label', `${medium}, ${seg}: ${num(r.wert, 0)} %, Index ${r.index}`);
+        }
+        tr.append(td);
+      });
+      tb.append(tr);
+    });
+  });
+</script>
+
+<footer class="nq-foot">
+  <p>Beispielauswertung mit 1.000 simulierten Antworten. Keine Zahl ist ein Befund über NEOH. ·
+  <a href="https://alpha-metrics.ai/">alpha-metrics.ai</a> · <a href="/impressum.html">Impressum</a> ·
+  <a href="/datenschutz.html">Datenschutz</a></p>
+</footer>
+</body>
+</html>
